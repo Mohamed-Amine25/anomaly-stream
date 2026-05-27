@@ -1,0 +1,91 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  AnomalyStream — real-time anomaly detection service.
+  Lambda inference + S3 model artifacts + (out-of-band) ECS retraining.
+
+Parameters:
+  ModelBucketName:
+    Type: String
+    Default: anomaly-stream-models
+  RawEventsBucketName:
+    Type: String
+    Default: anomaly-stream-raw-events
+
+Globals:
+  Function:
+    Runtime: dotnet8
+    Architectures: [arm64]      # 20% cheaper than x86_64 on Graviton
+    MemorySize: 512
+    Timeout: 30
+    Tracing: Active             # X-Ray instrumentation
+    Environment:
+      Variables:
+        MODEL_BUCKET: !Ref ModelBucket
+        MODEL_KEY: models/current/forest.json.gz
+
+Resources:
+  ModelBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Ref ModelBucketName
+      VersioningConfiguration: { Status: Enabled }
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  RawEventsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Ref RawEventsBucketName
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireRawAfter90d
+            Status: Enabled
+            ExpirationInDays: 90
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  ScoreFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: anomaly-stream-score
+      CodeUri: ../src/AnomalyStream.Lambda/
+      Handler: AnomalyStream.Lambda::AnomalyStream.Lambda.Function::HandleAsync
+      AutoPublishAlias: live
+      # SnapStart cuts dotnet8 cold-start from ~3s → ~700ms on alias invokes
+      SnapStart:
+        ApplyOn: PublishedVersions
+      # Provisioned concurrency for the live alias — keeps 2 warm always.
+      # Commented by default; uncomment in production if cold starts hurt.
+      # ProvisionedConcurrencyConfig:
+      #   ProvisionedConcurrentExecutions: 2
+      Policies:
+        - S3ReadPolicy:
+            BucketName: !Ref ModelBucket
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            Path: /score
+            Method: POST
+
+Outputs:
+  ApiEndpoint:
+    Description: HTTPS endpoint for /score
+    Value: !Sub "https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  ModelBucket:
+    Value: !Ref ModelBucket
+  RawEventsBucket:
+    Value: !Ref RawEventsBucket

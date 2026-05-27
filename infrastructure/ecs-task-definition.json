@@ -1,0 +1,34 @@
+{
+  "family": "anomaly-stream-trainer",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": ["FARGATE"],
+  "cpu": "1024",
+  "memory": "2048",
+  "runtimePlatform": {
+    "operatingSystemFamily": "LINUX",
+    "cpuArchitecture": "ARM64"
+  },
+  "executionRoleArn": "arn:aws:iam::ACCOUNT_ID:role/ecsTaskExecutionRole",
+  "taskRoleArn": "arn:aws:iam::ACCOUNT_ID:role/anomalyStreamTrainerTaskRole",
+  "containerDefinitions": [
+    {
+      "name": "trainer",
+      "image": "ACCOUNT_ID.dkr.ecr.eu-west-1.amazonaws.com/anomaly-stream-trainer:latest",
+      "essential": true,
+      "environment": [
+        { "name": "RAW_EVENTS_BUCKET", "value": "anomaly-stream-raw-events" },
+        { "name": "MODEL_BUCKET",      "value": "anomaly-stream-models" },
+        { "name": "AWS_REGION",        "value": "eu-west-1" }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/anomaly-stream-trainer",
+          "awslogs-region": "eu-west-1",
+          "awslogs-stream-prefix": "trainer",
+          "awslogs-create-group": "true"
+        }
+      }
+    }
+  ]
+}

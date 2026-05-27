@@ -1,0 +1,36 @@
+# .NET build output
+bin/
+obj/
+out/
+
+# Visual Studio / Rider / VS Code
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+*.userprefs
+.DS_Store
+Thumbs.db
+
+# Tests / coverage
+TestResults/
+coverage/
+*.coverage
+*.coveragexml
+*.opencover.xml
+
+# Lambda / SAM
+.aws-sam/
+samconfig.toml
+packaged.yaml
+
+# Secrets / local config
+.env
+.env.*
+!.env.example
+appsettings.Development.json
+aws-credentials
+
+# Docker
+*.dockerfile.local
